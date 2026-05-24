@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Afrika & MENA – Studijní mapa</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'DM Sans', sans-serif; background: #0d1117; color: #e6e6e0; }
+
+        #map { height: 100vh; width: 100%; }
+
+        /* Panel */
+        #panel {
+            position: fixed;
+            top: 0; left: 0;
+            width: 280px;
+            height: 100vh;
+            background: rgba(13,17,23,0.96);
+            backdrop-filter: blur(12px);
+            border-right: 1px solid rgba(255,255,255,0.08);
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            padding: 20px 16px;
+            gap: 14px;
+            transition: transform 0.3s ease;
+        }
+
+        #panel.collapsed { transform: translateX(-280px); }
+
+        #toggle-btn {
+            position: fixed;
+            top: 16px;
+            left: 16px;
+            z-index: 1001;
+            background: #c9a84c;
+            border: none;
+            color: #0d1117;
+            font-family: 'DM Sans', sans-serif;
+            font-weight: 500;
+            font-size: 13px;
+            padding: 8px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: none;
+        }
+        #toggle-btn:hover { background: #e0be6a; }
+
+        h1 {
+            font-family: 'Playfair Display', serif;
+            font-size: 18px;
+            color: #c9a84c;
+            line-height: 1.3;
+            border-bottom: 1px solid rgba(201,168,76,0.25);
+            padding-bottom: 12px;
+        }
+
+        .section-label {
+            font-size: 10px;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            color: #888;
+            margin-bottom: 4px;
+        }
+
+        #search {
+            width: 100%;
+            padding: 8px 12px;
+            background: rgba(255,255,255,0.06);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 6px;
+            color: #e6e6e0;
+            font-family: 'DM Sans', sans-serif;
+            font-size: 13px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        #search:focus { border-color: rgba(201,168,76,0.5); }
+        #search::placeholder { color: #555; }
+
+        .filter-group { display: flex; flex-direction: column; gap: 6px; }
+
+        .filter-btn {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 10px;
+            border-radius: 6px;
+            border: 1px solid rgba(255,255,255,0.08);
+            background: transparent;
+            color: #ccc;
+            font-family: 'DM Sans', sans-serif;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-align: left;
+        }
+        .filter-btn:hover { background: rgba(255,255,255,0.06); }
+        .filter-btn.active { border-color: var(--clr); color: #fff; background: rgba(255,255,255,0.05); }
+        .filter-btn .dot {
+            width: 10px; height: 10px;
+            border-radius: 50%;
+            background: var(--clr);
+            flex-shrink: 0;
+        }
+        .filter-btn .count {
+            margin-left: auto;
+            font-size: 11px;
+            color: #666;
+        }
+        .filter-btn.active .count { color: #aaa; }
+
+        #result-count {
+            font-size: 11px;
+            color: #555;
+            text-align: center;
+            padding-top: 4px;
+        }
+
+        /* Leaflet overrides */
+        .leaflet-popup-content-wrapper {
+            background: #1a1f2e;
+            border: 1px solid rgba(201,168,76,0.3);
+            border-radius: 8px;
+            color: #e6e6e0;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+        }
+        .leaflet-popup-tip { background: #1a1f2e; }
+        .leaflet-popup-content { font-family: 'DM Sans', sans-serif; font-size: 13px; margin: 10px 14px; }
+        .leaflet-popup-content b { font-weight: 500; color: #c9a84c; font-size: 14px; display: block; margin-bottom: 3px; }
+        .leaflet-popup-content .cat { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.06em; }
+        .leaflet-container { background: #1a1e27; }
+        .leaflet-control-zoom a { background: #1a1f2e !important; color: #c9a84c !important; border-color: rgba(255,255,255,0.1) !important; }
+
+        /* Custom markers */
+        .custom-marker {
+            width: 28px; height: 28px;
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 13px;
+            border: 2px solid rgba(255,255,255,0.15);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+            cursor: pointer;
+            transition: transform 0.15s;
+        }
+    </style>
+</head>
+<body>
+
+<div id="panel">
+    <h1>Afrika & MENA<br>Studijní mapa</h1>
+
+    <div>
+        <div class="section-label">Hledat</div>
+        <input id="search" type="text" placeholder="Název místa…" oninput="filterMarkers()">
+    </div>
+
+    <div>
+        <div class="section-label">Kategorie</div>
+        <div class="filter-group" id="filters"></div>
+    </div>
+
+    <div id="result-count"></div>
+</div>
+
+<button id="toggle-btn" onclick="togglePanel()">☰ Filtr</button>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ── MAP INIT ────────────────────────────────────────────────────────────────
+var map = L.map('map', { zoomControl: false }).setView([8.0, 22.0], 3);
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 18,
+    attribution: '© OpenStreetMap © CARTO'
+}).addTo(map);
+
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+// ── CATEGORIES ──────────────────────────────────────────────────────────────
+var categories = {
+    "Státy Afriky":    { color: "#4a9eff", icon: "🏛" },
+    "Zálivy & moře":   { color: "#34d399", icon: "🌊" },
+    "Řeky & jezera":   { color: "#60a5fa", icon: "💧" },
+    "Pohoří":          { color: "#a78bfa", icon: "⛰" },
+    "Regiony & pouště":{ color: "#f59e0b", icon: "🗺" },
+};
+
+// ── DATA ────────────────────────────────────────────────────────────────────
+var data = [
+    // Státy Afriky
+    {name:"Alžírsko – Alžír", sub:"Francie", lat:36.75, lon:3.05, cat:"Státy Afriky"},
+    {name:"Egypt – Káhira", sub:"Velká Británie", lat:30.04, lon:31.23, cat:"Státy Afriky"},
+    {name:"Libye – Tripolis", sub:"Itálie", lat:32.88, lon:13.19, cat:"Státy Afriky"},
+    {name:"Maroko – Rabat", sub:"Francie / Španělsko", lat:34.02, lon:-6.83, cat:"Státy Afriky"},
+    {name:"Súdán – Chartúm", sub:"Velká Británie / Egypt", lat:15.50, lon:32.55, cat:"Státy Afriky"},
+    {name:"Tunisko – Tunis", sub:"Francie", lat:36.80, lon:10.18, cat:"Státy Afriky"},
+    {name:"Benin – Porto Novo", sub:"Francie", lat:6.49, lon:2.60, cat:"Státy Afriky"},
+    {name:"Burkina Faso – Ouagadougou", sub:"Francie", lat:12.37, lon:-1.52, cat:"Státy Afriky"},
+    {name:"Gambie – Banjul", sub:"Velká Británie", lat:13.45, lon:-16.57, cat:"Státy Afriky"},
+    {name:"Ghana – Akkra", sub:"Velká Británie", lat:5.60, lon:-0.18, cat:"Státy Afriky"},
+    {name:"Guinea – Conakry", sub:"Francie", lat:9.51, lon:-13.70, cat:"Státy Afriky"},
+    {name:"Guinea-Bissau – Bissau", sub:"Portugalsko", lat:11.86, lon:-15.60, cat:"Státy Afriky"},
+    {name:"Kapverdy – Praia", sub:"Portugalsko", lat:14.93, lon:-23.51, cat:"Státy Afriky"},
+    {name:"Libérie – Monrovia", sub:"Nezávislá / Vliv USA", lat:6.31, lon:-10.80, cat:"Státy Afriky"},
+    {name:"Mali – Bamako", sub:"Francie", lat:12.63, lon:-8.00, cat:"Státy Afriky"},
+    {name:"Mauritánie – Nouakchott", sub:"Francie", lat:18.08, lon:-15.97, cat:"Státy Afriky"},
+    {name:"Niger – Niamey", sub:"Francie", lat:13.51, lon:2.11, cat:"Státy Afriky"},
+    {name:"Nigérie – Abuja", sub:"Velká Británie", lat:9.07, lon:7.39, cat:"Státy Afriky"},
+    {name:"Pobřeží slonoviny – Yamoussoukro", sub:"Francie", lat:6.82, lon:-5.28, cat:"Státy Afriky"},
+    {name:"Senegal – Dakar", sub:"Francie", lat:14.71, lon:-17.46, cat:"Státy Afriky"},
+    {name:"Sierra Leone – Freetown", sub:"Velká Británie", lat:8.48, lon:-13.23, cat:"Státy Afriky"},
+    {name:"Togo – Lomé", sub:"Německo / Francie", lat:6.13, lon:1.22, cat:"Státy Afriky"},
+    {name:"Angola – Luanda", sub:"Portugalsko", lat:-8.83, lon:13.23, cat:"Státy Afriky"},
+    {name:"Čad – N'Djamena", sub:"Francie", lat:12.13, lon:15.05, cat:"Státy Afriky"},
+    {name:"DR Kongo – Kinshasa", sub:"Belgie", lat:-4.44, lon:15.26, cat:"Státy Afriky"},
+    {name:"Gabon – Libreville", sub:"Francie", lat:0.41, lon:9.45, cat:"Státy Afriky"},
+    {name:"Kamerun – Yaoundé", sub:"Německo / Francie / VB", lat:3.84, lon:11.50, cat:"Státy Afriky"},
+    {name:"Kongo – Brazzaville", sub:"Francie", lat:-4.26, lon:15.28, cat:"Státy Afriky"},
+    {name:"Rovníková Guinea – Malabo", sub:"Španělsko", lat:3.75, lon:8.78, cat:"Státy Afriky"},
+    {name:"Středoafrická republika – Bangui", sub:"Francie", lat:4.39, lon:18.55, cat:"Státy Afriky"},
+    {name:"Sv. Tomáš a Princův ostrov", sub:"Portugalsko", lat:0.33, lon:6.73, cat:"Státy Afriky"},
+    {name:"Burundi – Gitega", sub:"Německo / Belgie", lat:-3.42, lon:29.92, cat:"Státy Afriky"},
+    {name:"Džibutsko – Džibuti", sub:"Francie", lat:11.58, lon:43.14, cat:"Státy Afriky"},
+    {name:"Eritrea – Asmara", sub:"Itálie", lat:15.33, lon:38.93, cat:"Státy Afriky"},
+    {name:"Etiopie – Addis Abeba", sub:"Nezávislá", lat:9.00, lon:38.74, cat:"Státy Afriky"},
+    {name:"Jižní Súdán – Juba", sub:"Velká Británie / Egypt", lat:4.85, lon:31.62, cat:"Státy Afriky"},
+    {name:"Keňa – Nairobi", sub:"Velká Británie", lat:-1.29, lon:36.82, cat:"Státy Afriky"},
+    {name:"Komory – Moroni", sub:"Francie", lat:-11.70, lon:43.25, cat:"Státy Afriky"},
+    {name:"Madagaskar – Antananarivo", sub:"Francie", lat:-18.87, lon:47.50, cat:"Státy Afriky"},
+    {name:"Mauricius – Port Louis", sub:"Velká Británie", lat:-20.16, lon:57.50, cat:"Státy Afriky"},
+    {name:"Rwanda – Kigali", sub:"Německo / Belgie", lat:-1.94, lon:30.06, cat:"Státy Afriky"},
+    {name:"Seychely – Victoria", sub:"Velká Británie", lat:-4.62, lon:55.45, cat:"Státy Afriky"},
+    {name:"Somálsko – Mogadišo", sub:"Itálie / Velká Británie", lat:2.04, lon:45.34, cat:"Státy Afriky"},
+    {name:"Tanzanie – Dodoma", sub:"Německo / Velká Británie", lat:-6.16, lon:35.75, cat:"Státy Afriky"},
+    {name:"Uganda – Kampala", sub:"Velká Británie", lat:0.31, lon:32.58, cat:"Státy Afriky"},
+    {name:"Botswana – Gaborone", sub:"Velká Británie", lat:-24.65, lon:25.90, cat:"Státy Afriky"},
+    {name:"Eswatini – Mbabane", sub:"Velká Británie", lat:-26.31, lon:31.14, cat:"Státy Afriky"},
+    {name:"Lesotho – Maseru", sub:"Velká Británie", lat:-29.31, lon:27.48, cat:"Státy Afriky"},
+    {name:"Malawi – Lilongwe", sub:"Velká Británie", lat:-13.96, lon:33.77, cat:"Státy Afriky"},
+    {name:"Mosambik – Maputo", sub:"Portugalsko", lat:-25.96, lon:32.57, cat:"Státy Afriky"},
+    {name:"Namibie – Windhoek", sub:"Německo / JAR", lat:-22.56, lon:17.08, cat:"Státy Afriky"},
+    {name:"JAR – Pretoria", sub:"Velká Británie / Nizozemsko", lat:-25.74, lon:28.18, cat:"Státy Afriky"},
+    {name:"Zambie – Lusaka", sub:"Velká Británie", lat:-15.41, lon:28.28, cat:"Státy Afriky"},
+    {name:"Zimbabwe – Harare", sub:"Velká Británie", lat:-17.82, lon:31.05, cat:"Státy Afriky"},
+
+    // Zálivy & moře
+    {name:"Záliv Syrta (Velká Syrta)", lat:31.5, lon:18.0, cat:"Zálivy & moře"},
+    {name:"Akabský záliv", lat:29.0, lon:34.7, cat:"Zálivy & moře"},
+    {name:"Suezský záliv", lat:28.5, lon:33.1, cat:"Zálivy & moře"},
+    {name:"Suezský průplav", lat:30.6, lon:32.3, cat:"Zálivy & moře"},
+    {name:"Adenský záliv", lat:12.5, lon:48.0, cat:"Zálivy & moře"},
+    {name:"Ománský záliv", lat:25.0, lon:58.0, cat:"Zálivy & moře"},
+    {name:"Rudé moře", lat:21.0, lon:38.0, cat:"Zálivy & moře"},
+    {name:"Průliv Bab al-Mandab", lat:12.58, lon:43.33, cat:"Zálivy & moře"},
+    {name:"Guinejský záliv", lat:1.0, lon:4.0, cat:"Zálivy & moře"},
+
+    // Řeky & jezera
+    {name:"Řeka Tigris", lat:33.0, lon:44.0, cat:"Řeky & jezera"},
+    {name:"Řeka Eufrat", lat:34.0, lon:41.0, cat:"Řeky & jezera"},
+    {name:"Šatt al-Arab (soutok)", lat:30.4, lon:48.1, cat:"Řeky & jezera"},
+    {name:"Řeka Orontes", lat:35.2, lon:36.6, cat:"Řeky & jezera"},
+    {name:"Řeka Jordán", lat:32.3, lon:35.5, cat:"Řeky & jezera"},
+    {name:"Mrtvé moře", lat:31.5, lon:35.5, cat:"Řeky & jezera"},
+    {name:"Tiberiadské jezero (Galilejské)", lat:32.8, lon:35.58, cat:"Řeky & jezera"},
+    {name:"Řeka Nil", lat:20.0, lon:31.0, cat:"Řeky & jezera"},
+    {name:"Asuánská přehrada", lat:23.96, lon:32.87, cat:"Řeky & jezera"},
+    {name:"Atatürkovo vodní dílo", lat:37.48, lon:38.31, cat:"Řeky & jezera"},
+    {name:"Řeka Kongo", lat:-2.0, lon:20.0, cat:"Řeky & jezera"},
+    {name:"Řeka Niger", lat:13.0, lon:2.0, cat:"Řeky & jezera"},
+    {name:"Čadské jezero", lat:13.0, lon:14.0, cat:"Řeky & jezera"},
+    {name:"Přehrada GERD (Etiopie)", lat:11.21, lon:35.09, cat:"Řeky & jezera"},
+    {name:"Viktoriino jezero (Ukerewe)", lat:-1.0, lon:33.0, cat:"Řeky & jezera"},
+
+    // Pohoří
+    {name:"Pohoří Atlas", lat:32.0, lon:-4.0, cat:"Pohoří"},
+    {name:"Pohoří Asír", lat:19.0, lon:42.0, cat:"Pohoří"},
+    {name:"Pohoří Hidžáz", lat:24.0, lon:39.0, cat:"Pohoří"},
+    {name:"Pohoří Taurus", lat:37.0, lon:33.0, cat:"Pohoří"},
+    {name:"Pohoří Zagros", lat:33.0, lon:47.0, cat:"Pohoří"},
+    {name:"Pohoří Elborz", lat:36.0, lon:52.0, cat:"Pohoří"},
+    {name:"Pohoří Ahaggar (Hoggar)", lat:23.0, lon:5.0, cat:"Pohoří"},
+
+    // Regiony & pouště
+    {name:"Region Maghreb", lat:30.0, lon:3.0, cat:"Regiony & pouště"},
+    {name:"Region Mašrek", lat:32.0, lon:39.0, cat:"Regiony & pouště"},
+    {name:"Region Levanta", lat:33.0, lon:36.0, cat:"Regiony & pouště"},
+    {name:"Region Tripolsko", lat:31.0, lon:13.0, cat:"Regiony & pouště"},
+    {name:"Region Kyrenaika", lat:31.0, lon:22.0, cat:"Regiony & pouště"},
+    {name:"Region Fezzán", lat:26.0, lon:14.0, cat:"Regiony & pouště"},
+    {name:"Region Nadžd", lat:24.0, lon:45.0, cat:"Regiony & pouště"},
+    {name:"Poušť Rub al-Chálí", lat:20.0, lon:50.0, cat:"Regiony & pouště"},
+    {name:"Kurdistán", lat:37.0, lon:43.0, cat:"Regiony & pouště"},
+    {name:"Mezopotámie", lat:33.0, lon:43.0, cat:"Regiony & pouště"},
+    {name:"Malá Asie (Anatolie)", lat:39.0, lon:35.0, cat:"Regiony & pouště"},
+    {name:"Region Kabýlie", lat:36.6, lon:4.3, cat:"Regiony & pouště"},
+    {name:"Sinajský poloostrov", lat:29.5, lon:33.8, cat:"Regiony & pouště"},
+];
+
+// ── MARKERS ──────────────────────────────────────────────────────────────────
+var allMarkers = [];
+var activeFilters = new Set(Object.keys(categories));
+
+function makeIcon(cat) {
+    var cfg = categories[cat];
+    return L.divIcon({
+        className: '',
+        html: '<div class="custom-marker" style="background:' + cfg.color + '22;border-color:' + cfg.color + '55;">' + cfg.icon + '</div>',
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
+        popupAnchor: [0, -16]
+    });
+}
+
+data.forEach(function(d) {
+    var cfg = categories[d.cat];
+    var marker = L.marker([d.lat, d.lon], { icon: makeIcon(d.cat) })
+        .bindPopup('<b>' + d.name + '</b>' + (d.sub ? '<br><span class="cat">' + d.sub + '</span>' : '<br><span class="cat">' + d.cat + '</span>'));
+    marker._data = d;
+    marker.addTo(map);
+    allMarkers.push(marker);
+});
+
+// ── FILTERS ──────────────────────────────────────────────────────────────────
+var filtersEl = document.getElementById('filters');
+
+Object.keys(categories).forEach(function(cat) {
+    var cfg = categories[cat];
+    var count = data.filter(function(d){ return d.cat === cat; }).length;
+    var btn = document.createElement('button');
+    btn.className = 'filter-btn active';
+    btn.style.setProperty('--clr', cfg.color);
+    btn.innerHTML = '<span class="dot"></span>' + cat + '<span class="count">' + count + '</span>';
+    btn.onclick = function() {
+        if (activeFilters.has(cat)) { activeFilters.delete(cat); btn.classList.remove('active'); }
+        else { activeFilters.add(cat); btn.classList.add('active'); }
+        filterMarkers();
+    };
+    filtersEl.appendChild(btn);
+});
+
+function filterMarkers() {
+    var q = document.getElementById('search').value.toLowerCase().trim();
+    var visible = 0;
+    allMarkers.forEach(function(m) {
+        var d = m._data;
+        var matchCat = activeFilters.has(d.cat);
+        var matchQ = !q || d.name.toLowerCase().includes(q) || (d.sub && d.sub.toLowerCase().includes(q));
+        if (matchCat && matchQ) { m.addTo(map); visible++; }
+        else { map.removeLayer(m); }
+    });
+    document.getElementById('result-count').textContent = visible + ' míst zobrazeno';
+}
+
+filterMarkers();
+
+// ── TOGGLE PANEL ─────────────────────────────────────────────────────────────
+var panelOpen = true;
+function togglePanel() {
+    panelOpen = !panelOpen;
+    document.getElementById('panel').classList.toggle('collapsed', !panelOpen);
+    document.getElementById('toggle-btn').textContent = panelOpen ? '✕ Zavřít' : '☰ Filtr';
+}
+
+// Show toggle button on small screens
+if (window.innerWidth < 600) {
+    document.getElementById('panel').classList.add('collapsed');
+    document.getElementById('toggle-btn').style.display = 'block';
+    panelOpen = false;
+}
+</script>
+</body>
+</html>
